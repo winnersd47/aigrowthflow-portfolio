@@ -1972,8 +1972,11 @@ function closePayment(){
   document.getElementById('ykOverlay').classList.remove('open');
   document.body.style.overflow='';
 }
-var TON_WALLET='UQBIY2aWqZdv8kxGvhmKvnLFoiGREtQ6fN0Z53bFW69hQ8E6'; // ← вставьте ваш TON-адрес
-var TON_RATE_RUB=78; // 1 TON ≈ 78 ₽ (курс ЦБ 26.11.2026: $0.9538 × 82.13)
+var TON_WALLET='UQBIY2aWqZdv8kxGvhmKvnLFoiGREtQ6fN0Z53bFW69hQ8E6';
+var TON_RATE_RUB=78;
+var TON_API_URL='https://agc-ton-api.up.railway.app'; // ← URL после деплоя на Railway
+var _tonOrderId=null;
+var _tonPolling=null;
 
 function ykTab(id,el){
   document.querySelectorAll('.yk-tab').forEach(function(t){t.classList.remove('active')});
@@ -1989,28 +1992,76 @@ function ykTab(id,el){
   } else {
     if(emailWrap) emailWrap.style.display='';
     if(payBtn) payBtn.style.display='';
+    _stopTonPolling();
   }
 }
+
+function _genOrderId(){
+  return 'agc-'+Date.now()+'-'+Math.random().toString(36).slice(2,6);
+}
+
 function updateTonPane(){
   var addr=document.getElementById('ton-addr-display');
   var amt=document.getElementById('ton-amount-display');
   var link=document.getElementById('ton-deep-link');
   if(addr) addr.textContent=TON_WALLET;
   var tonRaw=_ykPrice>0?_ykPrice/TON_RATE_RUB:0;
-  var tonTotal=tonRaw>0?tonRaw+0.05:0; // +0.05 TON сетевая комиссия
+  var tonTotal=tonRaw>0?tonRaw+0.05:0;
   var tonAmt=_ykPrice>0?tonTotal.toFixed(2)+' TON':'0 ₽ — бесплатно';
   if(amt) amt.textContent=tonAmt;
   if(link&&_ykPrice>0){
     var amtNano=Math.round(tonTotal*1e9);
-    var comment=encodeURIComponent('AIGrowth:'+_ykProduct);
+    _tonOrderId=_genOrderId();
+    var comment=encodeURIComponent(_tonOrderId);
     link.href='ton://transfer/'+TON_WALLET+'?amount='+amtNano+'&text='+comment;
+    // Создаём заказ на бэкенде (не блокирует UI)
+    fetch(TON_API_URL+'/ton/create_order',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({order_id:_tonOrderId,amount_rub:_ykPrice,product:_ykProduct,email:''})
+    }).catch(function(){});// молча — бэкенд опционален
   }
 }
+
 function openTonWallet(e){
-  if(!TON_WALLET.includes('ЗАМЕНИТЕ')){return;}
-  e.preventDefault();
-  alert('Настройте TON_WALLET в коде (строка с константой TON_WALLET)');
+  // Запускаем polling сразу после нажатия кнопки Tonkeeper
+  _startTonPolling();
 }
+
+function _startTonPolling(){
+  _stopTonPolling();
+  if(!_tonOrderId) return;
+  var deadline=Date.now()+600000; // 10 минут
+  _tonPolling=setInterval(function(){
+    if(Date.now()>deadline){_stopTonPolling();return;}
+    fetch(TON_API_URL+'/ton/check/'+_tonOrderId)
+      .then(function(r){return r.json();})
+      .then(function(data){
+        if(data.status==='paid'){
+          _stopTonPolling();
+          _showTonSuccess(data.product,data.amount_ton);
+        }
+      })
+      .catch(function(){});
+  },5000);
+}
+
+function _stopTonPolling(){
+  if(_tonPolling){clearInterval(_tonPolling);_tonPolling=null;}
+}
+
+function _showTonSuccess(product,amtTon){
+  var pane=document.getElementById('ykPane-ton');
+  if(!pane) return;
+  pane.innerHTML='<div style="text-align:center;padding:24px 0">'
+    +'<div style="font-size:48px;margin-bottom:12px">✅</div>'
+    +'<div style="font-size:18px;font-weight:700;color:var(--green);margin-bottom:8px">Оплата подтверждена!</div>'
+    +'<div style="font-size:14px;color:var(--text2);margin-bottom:4px">'+product+'</div>'
+    +'<div style="font-size:13px;color:var(--text3)">'+( amtTon?amtTon.toFixed(4)+' TON':'' )+'</div>'
+    +'<div style="font-size:12px;color:var(--text3);margin-top:16px">Доступ будет открыт в течение нескольких минут.<br>Вопросы — <a href="https://t.me/agc_flow" target="_blank" style="color:var(--green)">@agc_flow</a></div>'
+    +'</div>';
+}
+
 function submitPayment(){
   var btn=document.getElementById('ykPayBtn');
   btn.classList.add('loading');

@@ -1,19 +1,23 @@
-app = "agc-ton-backend"
-primary_region = "ams"
+# fly.toml app configuration file generated for agc-ton-backend on 2026-12-03T07:54:48Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'agc-ton-backend'
+primary_region = 'arn'
 
 [build]
+[processes]
+  web = 'python -m uvicorn main:app --host 0.0.0.0 --port 8080'
 
 [http_service]
-  internal_port = 8080
+  internal_port = 8000
   force_https = true
-  auto_stop_machines = "stop"
+  auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
 
 [[vm]]
-  memory = "256mb"
-  cpu_kind = "shared"
+  memory = '256mb'
+  cpu_kind = 'shared'
   cpus = 1
-
-[processes]
-  web = "python -m uvicorn main:app --host 0.0.0.0 --port 8080"

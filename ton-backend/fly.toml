@@ -16,4 +16,4 @@ primary_region = "ams"
   cpus = 1
 
 [processes]
-  web = "uvicorn main:app --host 0.0.0.0 --port 8080"
+  web = "python -m uvicorn main:app --host 0.0.0.0 --port 8080"
